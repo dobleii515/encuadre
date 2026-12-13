@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Encuadre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0b0c;--ink:#f5f5f2;--ok:#00d084;--mid:#ffc93c;--bad:#ff5a5f;--glass:rgba(10,10,12,.62)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Schibsted Grotesk",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:22px;padding:32px max(24px,env(safe-area-inset-left)) 40px;background:#0b0b0c;z-index:10}
+#start h1{font-size:46px;line-height:1.05;font-weight:800;margin:0}
+#start p{margin:0;max-width:34ch;color:#c9c9c4;font-size:17px}
+#start ul{margin:0;padding:0;list-style:none;display:grid;gap:10px;color:#c9c9c4}
+#start li{display:flex;gap:12px;align-items:center}
+#start li i{width:10px;height:10px;border-radius:50%;background:var(--ok);flex:none}
+#go{align-self:flex-start;background:var(--ok);color:#04140d;font-weight:800;font-size:18px;padding:16px 28px;border-radius:999px;min-height:56px}
+#err{color:var(--bad);font-weight:700}
+.grid-demo{width:150px;aspect-ratio:3/4;border:2px solid #333;border-radius:14px;position:relative;background:
+linear-gradient(90deg,transparent 33%,#444 33%,#444 calc(33% + 1px),transparent 0,transparent 66%,#444 66%,#444 calc(66% + 1px),transparent 0),
+linear-gradient(transparent 33%,#444 33%,#444 calc(33% + 1px),transparent 0,transparent 66%,#444 66%,#444 calc(66% + 1px),transparent 0)}
+.grid-demo b{position:absolute;left:66%;top:33%;width:22px;height:22px;margin:-11px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 6px rgba(0,208,132,.25)}
+</style>
+<section id="start">
+  <div class="grid-demo"><b></b></div>
+  <h1>Encuadre</h1>
+  <p>Apunta la cámara y te digo hacia dónde mover el móvil para que la foto quede mejor.</p>
+  <ul>
+    <li><i></i>Coloca el sujeto en un punto fuerte</li>
+    <li><i></i>Avisa si cortas a alguien o hay contraluz</li>
+    <li><i></i>Nivel para no torcer el horizonte</li>
+  </ul>
+  <button id="go">Abrir cámara</button>
+  <p id="err" hidden></p>
+</section>
+
+<style>
+#cam{position:fixed;inset:0;background:#000}
+#cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#tip{position:absolute;left:50%;top:max(16px,env(safe-area-inset-top));transform:translateX(-50%);width:min(92vw,520px);background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:20px;padding:14px 18px;display:flex;gap:14px;align-items:center}
+#dot{width:14px;height:14px;border-radius:50%;flex:none;background:var(--mid);transition:background .3s}
+#msg{font-weight:700;font-size:18px;line-height:1.25}
+#sub{font-size:14px;color:#c9c9c4;margin-top:2px}
+#bar{position:absolute;left:0;right:0;bottom:0;padding:18px 28px max(22px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+#score{justify-self:start;width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:20px;background:conic-gradient(var(--c,#ffc93c) calc(var(--p,0)*1%),rgba(255,255,255,.15) 0);position:relative}
+#score::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#111}
+#score span{position:relative}
+#shot{width:78px;height:78px;border-radius:50%;background:#fff;box-shadow:0 0 0 5px rgba(255,255,255,.35);transition:box-shadow .3s}
+#shot.good{box-shadow:0 0 0 6px var(--ok)}
+#shot:active{transform:scale(.94)}
+#flip,#lvl{justify-self:end;width:52px;height:52px;border-radius:50%;background:var(--glass);display:grid;place-items:center}
+#tools{justify-self:end;display:flex;gap:12px}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#mode{position:absolute;left:50%;bottom:calc(max(22px,env(safe-area-inset-bottom)) + 100px);transform:translateX(-50%);background:var(--glass);padding:6px 14px;border-radius:999px;font-size:14px;font-weight:700}
+#loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--glass);padding:12px 18px;border-radius:14px;font-size:15px}
+</style>
+<section id="cam" hidden>
+  <video id="v" playsinline muted autoplay></video>
+  <canvas id="ov"></canvas>
+  <div id="tip"><span id="dot"></span><div><div id="msg">Preparando…</div><div id="sub"></div></div></div>
+  <div id="loading">Cargando el detector…</div>
+  <div id="mode">Modo paisaje</div>
+  <div id="bar">
+    <div id="score" aria-label="Puntuación del encuadre"><span id="sc">–</span></div>
+    <button id="shot" aria-label="Hacer foto"></button>
+    <div id="tools">
+      <button id="lvl" aria-label="Activar nivel" title="Activar nivel">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+      <button id="flip" aria-label="Cambiar cámara" title="Cambiar cámara">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9 13a3 3 0 0 0 5.2 2M15 12a3 3 0 0 0-5.2-2"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="flash"></div>
+</section>
+
+<style>
+#prev{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:20;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;padding:24px}
+#prev img{max-width:100%;max-height:72vh;border-radius:12px}
+#prev div{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+#prev button,#prev a{min-height:48px;padding:12px 22px;border-radius:999px;font-weight:700;text-decoration:none}
+#save{background:var(--ok);color:#04140d}
+#close{background:#2a2a2c}
+#prev p{margin:0;color:#c9c9c4;font-size:14px;text-align:center}
+</style>
+<section id="prev" hidden>
+  <img id="pimg" alt="Foto hecha">
+  <p>Si el botón no guarda, mantén pulsada la foto y elige «Guardar imagen».</p>
+  <div><button id="save">Guardar</button><button id="close">Seguir</button></div>
+</section>
+
+<script type="module">
+import {ObjectDetector,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const $=id=>document.getElementById(id);
+const v=$('v'),ov=$('ov'),ctx=ov.getContext('2d');
+const sample=document.createElement('canvas');sample.width=64;sample.height=48;
+const sctx=sample.getContext('2d',{willReadFrequently:true});
+let frame=null;         // pixels of the small sample of the current frame
+let hz=null;            // smoothed horizon {y,ang,a,b}
+let hzMiss=0;           // frames without horizon
+
+const ES={person:'persona',dog:'perro',cat:'gato',car:'coche',bicycle:'bici',cup:'taza',bottle:'botella',
+ 'potted plant':'planta',chair:'silla',couch:'sofá',bird:'pájaro',book:'libro',laptop:'portátil','cell phone':'móvil',
+ bowl:'bol',pizza:'pizza',cake:'tarta',sandwich:'bocadillo',banana:'plátano',apple:'manzana',orange:'naranja',
+ clock:'reloj',vase:'jarrón',horse:'caballo',boat:'barco',bench:'banco',teddy_bear:'peluche','teddy bear':'peluche',
+ umbrella:'paraguas',handbag:'bolso',backpack:'mochila','wine glass':'copa',tv:'tele',motorcycle:'moto'};
+
+let detector=null,facing='environment',stream=null,running=false;
+let sm=null;            // subject smoothed {x,y,w,h,label}
+let lost=0;             // frames without subject
+let roll=null;          // device tilt in degrees
+let shown={key:'',t:0}; // last message shown
+let lastScore=0;
+
+/* ---------- start ---------- */
+$('go').onclick=async()=>{
+  try{
+    await openCamera();
+    $('start').hidden=true;$('cam').hidden=false;
+    running=true;requestAnimationFrame(loop);
+    loadDetector();
+  }catch(e){
+    const err=$('err');err.hidden=false;
+    err.textContent=location.protocol!=='https:'&&location.hostname!=='localhost'
+      ?'La cámara solo funciona si la página se abre con https://.'
+      :'No he podido abrir la cámara. Revisa que hayas dado permiso al navegador.';
+  }
+};
+
+async function openCamera(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}}});
+  v.srcObject=stream;await v.play();
+  v.style.transform=facing==='user'?'scaleX(-1)':'';
+}
+
+async function loadDetector(){
+  try{
+    const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const opts=d=>({baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite",delegate:d},
+      runningMode:"VIDEO",scoreThreshold:.42,maxResults:5});
+    try{detector=await ObjectDetector.createFromOptions(fs,opts("GPU"))}
+    catch{detector=await ObjectDetector.createFromOptions(fs,opts("CPU"))}
+    $('loading').hidden=true;
+  }catch(e){
+    $('loading').textContent='Sin detector (sin conexión). Uso solo luz y nivel.';
+    setTimeout(()=>$('loading').hidden=true,3500);
+  }
+}
+
+$('flip').onclick=async()=>{facing=facing==='environment'?'user':'environment';sm=null;try{await openCamera()}catch{}};
+
+/* ---------- level (device orientation) ---------- */
+$('lvl').onclick=async()=>{
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){
+      const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')return;
+    }
+    addEventListener('deviceorientation',onOri);
+    $('lvl').style.background='rgba(0,208,132,.35)';
+  }catch{}
+};
+function onOri(e){
+  if(e.beta==null)return;
+  const ang=(screen.orientation&&screen.orientation.angle)||window.orientation||0;
+  let r;
+  if(ang===0) r=e.gamma;                     // portrait
+  else if(ang===90) r=-e.beta;                // landscape left
+  else if(ang===-90||ang===270) r=e.beta;     // landscape right
+  else r=-e.gamma;
+  // only meaningful when the phone is roughly upright
+  if(Math.abs(ang)===0&&Math.abs(e.beta)<25){roll=null;return}
+  roll=roll==null?r:roll*.8+r*.2;
+}
+
+/* ---------- geometry ---------- */
+function contentRect(){
+  const W=ov.clientWidth,H=ov.clientHeight,vw=v.videoWidth||1,vh=v.videoHeight||1;
+  const s=Math.min(W/vw,H/vh),w=vw*s,h=vh*s;
+  return {x:(W-w)/2,y:(H-h)/2,w,h};
+}
+const THIRDS=[[1/3,1/3],[2/3,1/3],[1/3,2/3],[2/3,2/3]];
+
+/* ---------- analysis ---------- */
+function pickSubject(res){
+  if(!res||!res.detections||!res.detections.length)return null;
+  const vw=v.videoWidth,vh=v.videoHeight;
+  let best=null,bs=0;
+  for(const d of res.detections){
+    const b=d.boundingBox,c=d.categories[0];
+    const area=(b.width*b.height)/(vw*vh);
+    const cx=(b.originX+b.width/2)/vw,cy=(b.originY+b.height/2)/vh;
+    const central=1-Math.hypot(cx-.5,cy-.5);
+    const s=area*.6+central*.25+(c.categoryName==='person'?.25:0)+c.score*.1;
+    if(s>bs){bs=s;best={x:b.originX/vw,y:b.originY/vh,w:b.width/vw,h:b.height/vh,label:c.categoryName}}
+  }
+  return best;
+}
+
+function grab(){
+  const W=64,H=Math.max(24,Math.min(128,Math.round(64*v.videoHeight/v.videoWidth)));
+  if(sample.height!==H)sample.height=H;
+  sctx.drawImage(v,0,0,W,H);
+  frame=sctx.getImageData(0,0,W,H).data;
+}
+// stats of a region (normalised coords): mean luma, share of burnt / black pixels, spread, saturation, warmth
+function luma(x0,y0,x1,y1){
+  const W=sample.width,H=sample.height;
+  const a=Math.max(0,Math.floor(x0*W)),b=Math.max(0,Math.floor(y0*H)),c=Math.min(W,Math.ceil(x1*W)),d=Math.min(H,Math.ceil(y1*H));
+  if(c<=a||d<=b||!frame)return null;
+  let s=0,s2=0,n=0,hi=0,lo=0,sat=0,warm=0;
+  for(let y=b;y<d;y++)for(let x=a;x<c;x++){
+    const i=(y*W+x)*4,r=frame[i],g=frame[i+1],bl=frame[i+2];
+    const l=(r*.299+g*.587+bl*.114)/255;s+=l;s2+=l*l;n++;if(l>.96)hi++;if(l<.04)lo++;
+    const mx=Math.max(r,g,bl),mn=Math.min(r,g,bl);sat+=mx?(mx-mn)/mx:0;if(r>bl+25)warm++;
+  }
+  const m=s/n;
+  return {m,hi:hi/n,lo:lo/n,sd:Math.sqrt(Math.max(0,s2/n-m*m)),sat:sat/n,warm:warm/n};
+}
+
+/* ---------- horizon: where the colour changes most, column by column ---------- */
+function findHorizon(){
+  if(!frame)return null;
+  const W=sample.width,H=sample.height,k=3,pts=[];
+  const px=(x,y)=>{const i=(y*W+x)*4;return [frame[i],frame[i+1],frame[i+2]]};
+  for(let x=1;x<W;x+=2){
+    let best=0,by=-1,bUp=0,bDn=0;
+    for(let y=k+1;y<H-k-1;y++){
+      let u=[0,0,0],d=[0,0,0];
+      for(let j=1;j<=k;j++){const p=px(x,y-j),q=px(x,y+j-1);for(let c=0;c<3;c++){u[c]+=p[c];d[c]+=q[c]}}
+      const dist=Math.hypot(u[0]-d[0],u[1]-d[1],u[2]-d[2])/k;
+      if(dist>best){best=dist;by=y;bUp=u[0]+u[1]+u[2];bDn=d[0]+d[1]+d[2]}
+    }
+    // sky is normally brighter than what is below it
+    if(by>0&&best>28&&bUp>=bDn*.9)pts.push({x,y:by,w:best});
+  }
+  if(pts.length<W/2*.45)return null;
+  const ys=pts.map(p=>p.y).sort((a,b)=>a-b),med=ys[ys.length>>1];
+  const ok=pts.filter(p=>Math.abs(p.y-med)<H*.12);
+  if(ok.length<W/2*.4)return null;
+  let sx=0,sy=0,sxx=0,sxy=0,n=ok.length;
+  for(const p of ok){sx+=p.x;sy+=p.y;sxx+=p.x*p.x;sxy+=p.x*p.y}
+  const b=(n*sxy-sx*sy)/(n*sxx-sx*sx||1),a=(sy-b*sx)/n;
+  // check that the points really lie on a line
+  const err=ok.reduce((e,p)=>e+Math.abs(a+b*p.x-p.y),0)/n;
+  if(err>H*.035)return null;
+  return {a:a/H,b:b*W/H,ang:Math.atan(b)*180/Math.PI,y:(a+b*W/2)/H};
+}
+
+function analyse(sub){
+  const tips=[];let score=100;let target=null;
+  grab();
+  const all=luma(0,0,1,1);
+
+  // light
+  if(all){
+    if(all.m<.22){tips.push({p:3,k:'dark',t:'Hay poca luz',s:'Busca una ventana o una zona más iluminada'});score-=25}
+    else if(all.hi>.18){tips.push({p:3,k:'burn',t:'Hay zonas quemadas',s:'Evita el sol directo o toca la pantalla para bajar la exposición'});score-=15}
+  }
+
+  // landscape mode: no person and no big object in view
+  const land=!sub||(sub.label!=='person'&&sub.w*sub.h<.06);
+  let hzT=null;
+  if(land){
+    const h=findHorizon();
+    if(h){
+      const k=.3;
+      hz=hz&&Math.abs(hz.y-h.y)<.15?{a:hz.a+(h.a-hz.a)*k,b:hz.b+(h.b-hz.b)*k,ang:hz.ang+(h.ang-hz.ang)*k,y:hz.y+(h.y-hz.y)*k}:h;
+      hzMiss=0;
+    }else if(++hzMiss>8)hz=null;
+  }else{hz=null;hzMiss=0}
+
+  if(land&&hz){
+    // 1. straight horizon (measured on the image itself)
+    if(Math.abs(hz.ang)>1.2){
+      const right=(hz.ang>0)!==(facing==='user');
+      tips.push({p:4,k:'htilt'+(right?'R':'L'),t:'El horizonte está torcido',s:`Gira el móvil hacia la ${right?'derecha':'izquierda'}, unos ${Math.max(1,Math.round(Math.abs(hz.ang)))}°`});
+      score-=Math.min(25,Math.abs(hz.ang)*5);
+    }
+    // 2. horizon on a third, giving room to whichever half is more interesting
+    const sky=luma(0,0,1,Math.max(.06,hz.y-.03));
+    const nice=sky&&(sky.sd>.07||(sky.warm>.25&&sky.sat>.22));
+    if(sky&&sky.hi>.35){tips.push({p:3,k:'sky',t:'El cielo sale quemado',s:'Toca el cielo en la pantalla para bajar la exposición'});score-=15}
+    if(hz.y>.4&&hz.y<.6){
+      hzT=nice?2/3:1/3;
+      tips.push({p:3,k:'hmid'+(nice?'U':'D'),t:'El horizonte está en el medio',
+        s:nice?'Inclina el móvil hacia arriba: el cielo merece dos tercios':'Inclina el móvil hacia abajo: el cielo está apagado, da más espacio al suelo'});
+      score-=20;
+    }else if(Math.abs(hz.y-1/3)<.08)hzT=1/3;
+    else if(Math.abs(hz.y-2/3)<.08)hzT=2/3;
+  }else if(roll!=null&&Math.abs(roll)>2.5){
+    // no horizon found: fall back to the phone's level
+    tips.push({p:sub?2:4,k:'tilt',t:'Endereza el móvil',s:`Está torcido ${Math.round(Math.abs(roll))}°`});
+    score-=Math.min(20,Math.abs(roll)*3);
+  }
+
+  if(!sub){
+    if(!hz){
+      tips.push({p:1,k:'none',t:'Busca un sujeto o el horizonte',s:'Coloca lo importante en uno de los puntos de la cuadrícula'});
+      return {tips,score:Math.max(0,score-15),target:null,land,hzT};
+    }
+    return {tips,score:Math.max(0,Math.round(score)),target:null,land,hzT};
+  }
+
+  const cx=sub.x+sub.w/2,cy=sub.y+sub.h/2,area=sub.w*sub.h;
+  const isPerson=sub.label==='person';
+  // point of interest: head for people, centre for objects
+  const px=cx,py=isPerson?sub.y+sub.h*.14:cy;
+
+  // cut at edges
+  const m=.015;
+  const cutTop=sub.y<m,cutBot=sub.y+sub.h>1-m,cutL=sub.x<m,cutR=sub.x+sub.w>1-m;
+  if(isPerson&&cutTop){tips.push({p:5,k:'head',t:'Le estás cortando la cabeza',s:'Inclina el móvil hacia arriba o aléjate'});score-=30}
+  else if((cutL||cutR)&&area<.6){tips.push({p:4,k:'cut',t:'El sujeto se sale por un lado',s:cutL?'Gira un poco a la izquierda':'Gira un poco a la derecha'});score-=20}
+
+  // size
+  if(area<.035&&!land){tips.push({p:3,k:'small',t:'Acércate',s:'El sujeto se ve muy pequeño'});score-=20}
+  else if(area>.75&&!isPerson){tips.push({p:2,k:'big',t:'Aléjate un poco',s:'Deja algo de aire alrededor'});score-=10}
+
+  // backlight
+  const subL=luma(sub.x,sub.y,sub.x+sub.w,sub.y+sub.h);
+  if(subL&&all&&all.m-subL.m>.2){tips.push({p:4,k:'back',t:'Está a contraluz',s:'Cambia de lado para que la luz le dé de frente'});score-=20}
+
+  // composition: nearest strong point (or centred if subject is wide / symmetric)
+  if(sub.w>.6){target=[.5,isPerson?1/3:.5]}
+  else{
+    let best=1e9;
+    for(const [tx,ty] of THIRDS){
+      const tyAdj=isPerson?1/3:ty;
+      const d=Math.hypot(tx-px,tyAdj-py);
+      if(d<best){best=d;target=[tx,tyAdj]}
+    }
+  }
+  const dx=target[0]-px,dy=target[1]-py,dist=Math.hypot(dx,dy);
+  if(dist>.07){
+    // subject has to move by (dx,dy) in the frame -> camera moves the opposite way
+    let t,s;
+    if(Math.abs(dx)>=Math.abs(dy)){
+      const turn=facing==='user'?(dx<0?'izquierda':'derecha'):(dx<0?'derecha':'izquierda');
+      t=`Gira un poco a la ${turn}`;s='Lleva el sujeto al punto verde';
+    }else{
+      t=dy<0?'Inclina el móvil hacia abajo':'Inclina el móvil hacia arriba';
+      s=isPerson?'Los ojos deben quedar cerca de la línea de arriba':'Lleva el sujeto al punto verde';
+    }
+    tips.push({p:land?1:2,k:'comp'+(Math.abs(dx)>=Math.abs(dy)?(dx<0?'L':'R'):(dy<0?'U':'D')),t,s});
+    score-=Math.min(land?15:30,dist*(land?60:120));
+  }
+  return {tips,score:Math.max(0,Math.round(score)),target,poi:[px,py],land,hzT};
+}
+
+/* ---------- drawing ---------- */
+function draw(r,res){
+  const dpr=devicePixelRatio||1,W=ov.clientWidth,H=ov.clientHeight;
+  if(ov.width!==W*dpr||ov.height!==H*dpr){ov.width=W*dpr;ov.height=H*dpr}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const mirror=facing==='user';
+  const X=x=>r.x+(mirror?1-x:x)*r.w,Y=y=>r.y+y*r.h;
+
+  // grid
+  ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=1;
+  ctx.beginPath();
+  for(const f of[1/3,2/3]){ctx.moveTo(r.x+f*r.w,r.y);ctx.lineTo(r.x+f*r.w,r.y+r.h);ctx.moveTo(r.x,r.y+f*r.h);ctx.lineTo(r.x+r.w,r.y+f*r.h)}
+  ctx.stroke();
+
+  // level line
+  if(roll!=null){
+    const ok=Math.abs(roll)<=2.5,cx=W/2,cy=r.y+r.h/2,L=Math.min(W,H)*.32,a=-roll*Math.PI/180;
+    ctx.strokeStyle=ok?'#00d084':'#ffc93c';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(cx-L*Math.cos(a),cy-L*Math.sin(a));ctx.lineTo(cx+L*Math.cos(a),cy+L*Math.sin(a));ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1;ctx.setLineDash([4,6]);
+    ctx.beginPath();ctx.moveTo(cx-L,cy);ctx.lineTo(cx+L,cy);ctx.stroke();ctx.setLineDash([]);
+  }
+
+  // horizon found in the image + where it should go
+  if(res&&res.land&&hz){
+    const tilted=Math.abs(hz.ang)>1.2,y0=hz.a,y1=hz.a+hz.b;
+    if(res.hzT!=null){
+      const ty=Y(res.hzT),onIt=Math.abs(hz.y-res.hzT)<.08&&!tilted;
+      ctx.strokeStyle=onIt?'#00d084':'rgba(0,208,132,.9)';ctx.lineWidth=onIt?4:3;ctx.setLineDash(onIt?[]:[10,8]);
+      ctx.beginPath();ctx.moveTo(r.x,ty);ctx.lineTo(r.x+r.w,ty);ctx.stroke();ctx.setLineDash([]);
+      if(!onIt){
+        ctx.font='700 13px "Schibsted Grotesk",sans-serif';
+        const lab='Horizonte aquí',tw=ctx.measureText(lab).width+14;
+        ctx.fillStyle='#00d084';ctx.fillRect(r.x+r.w-tw-10,ty-26,tw,20);
+        ctx.fillStyle='#04140d';ctx.fillText(lab,r.x+r.w-tw-3,ty-12);
+        // arrow from the horizon to the target line
+        const cx=r.x+r.w/2,cy=Y(hz.y),dir=Math.sign(ty-cy),d=Math.abs(ty-cy)-14;
+        if(d>16){
+          ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.setLineDash([8,7]);
+          ctx.beginPath();ctx.moveTo(cx,cy+dir*8);ctx.lineTo(cx,cy+dir*d);ctx.stroke();ctx.setLineDash([]);
+          ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(cx,cy+dir*(d+12));ctx.lineTo(cx-9,cy+dir*d);ctx.lineTo(cx+9,cy+dir*d);ctx.fill();
+        }
+      }
+    }
+    ctx.strokeStyle=tilted?'#ffc93c':'#fff';ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.moveTo(X(0),Y(y0));ctx.lineTo(X(1),Y(y1));ctx.stroke();
+  }
+
+  if(!sm||!res)return;
+  // subject box
+  const bx=Math.min(X(sm.x),X(sm.x+sm.w)),by=Y(sm.y),bw=sm.w*r.w,bh=sm.h*r.h;
+  ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2;
+  const c=Math.min(22,bw/4,bh/4);
+  ctx.beginPath();
+  [[bx,by,1,1],[bx+bw,by,-1,1],[bx,by+bh,1,-1],[bx+bw,by+bh,-1,-1]].forEach(([x,y,sx,sy])=>{ctx.moveTo(x+sx*c,y);ctx.lineTo(x,y);ctx.lineTo(x,y+sy*c)});
+  ctx.stroke();
+  ctx.font='600 13px "Schibsted Grotesk",sans-serif';ctx.fillStyle='rgba(0,0,0,.55)';
+  const lab=ES[sm.label]||sm.label,tw=ctx.measureText(lab).width+14;
+  ctx.fillRect(bx,by-24>r.y?by-24:by+4,tw,20);ctx.fillStyle='#fff';ctx.fillText(lab,bx+7,(by-24>r.y?by-24:by+4)+14);
+
+  if(!res.target)return;
+  const tx=X(res.target[0]),ty=Y(res.target[1]),px=X(res.poi[0]),py=Y(res.poi[1]);
+  const good=Math.hypot(tx-px,ty-py)<r.w*.07;
+  // target
+  ctx.fillStyle=good?'#00d084':'rgba(0,208,132,.9)';
+  ctx.beginPath();ctx.arc(tx,ty,good?13:10,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(0,208,132,.35)';ctx.lineWidth=8;ctx.beginPath();ctx.arc(tx,ty,20,0,7);ctx.stroke();
+  // subject point + arrow
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px,py,6,0,7);ctx.fill();
+  if(!good){
+    const ang=Math.atan2(ty-py,tx-px),d=Math.hypot(tx-px,ty-py)-26;
+    if(d>20){
+      const ex=px+Math.cos(ang)*d,ey=py+Math.sin(ang)*d;
+      ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.setLineDash([8,7]);
+      ctx.beginPath();ctx.moveTo(px+Math.cos(ang)*10,py+Math.sin(ang)*10);ctx.lineTo(ex,ey);ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle='#fff';ctx.beginPath();
+      ctx.moveTo(ex+Math.cos(ang)*12,ey+Math.sin(ang)*12);
+      ctx.lineTo(ex+Math.cos(ang+2.5)*12,ey+Math.sin(ang+2.5)*12);
+      ctx.lineTo(ex+Math.cos(ang-2.5)*12,ey+Math.sin(ang-2.5)*12);ctx.fill();
+    }
+  }
+}
+
+function showTip(res){
+  const now=performance.now();
+  const top=res.tips.sort((a,b)=>b.p-a.p)[0];
+  const good=!top||res.score>=85&&top.p<3;
+  const key=good?'ok':top.k;
+  if(key!==shown.key&&now-shown.t<900)return;  // avoid flicker
+  if(key===shown.key&&now-shown.t<300)return;
+  shown={key,t:now};
+  if(good){$('msg').textContent='¡Buen encuadre! Dispara';$('sub').textContent=res.land&&hz?(sm?'Horizonte en su sitio y el detalle en un punto fuerte':'Horizonte recto y en un tercio. Si hay un árbol o una casa, ponlo en un cruce'):sm?'El sujeto está en un punto fuerte':'';}
+  else{$('msg').textContent=top.t;$('sub').textContent=top.s||''}
+  $('mode').textContent=res.land?'Modo paisaje':(sm&&sm.label==='person'?'Modo retrato':'Modo objeto');
+  const col=res.score>=85?'#00d084':res.score>=60?'#ffc93c':'#ff5a5f';
+  $('dot').style.background=col;
+  $('shot').classList.toggle('good',res.score>=85);
+  if(good&&navigator.vibrate&&lastScore<85)try{navigator.vibrate(15)}catch{}
+  lastScore=res.score;
+}
+
+/* ---------- main loop ---------- */
+let lastT=-1,lastRun=0;
+function loop(now){
+  if(!running)return;
+  if(v.readyState>=2&&v.videoWidth){
+    let raw=null;
+    if(detector&&now-lastRun>90&&v.currentTime!==lastT){
+      lastRun=now;lastT=v.currentTime;
+      try{raw=pickSubject(detector.detectForVideo(v,now))}catch{}
+      if(raw){
+        lost=0;
+        if(!sm||sm.label!==raw.label&&Math.hypot(raw.x-sm.x,raw.y-sm.y)>.25)sm=raw;
+        else{const k=.35;for(const p of['x','y','w','h'])sm[p]+= (raw[p]-sm[p])*k;sm.label=raw.label}
+      }else if(++lost>6)sm=null;
+    }
+    const res=analyse(sm);
+    $('sc').textContent=res.score;
+    const sc=$('score');sc.style.setProperty('--p',res.score);
+    sc.style.setProperty('--c',res.score>=85?'#00d084':res.score>=60?'#ffc93c':'#ff5a5f');
+    showTip(res);
+    draw(contentRect(),res);
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- capture ---------- */
+let lastBlob=null;
+$('shot').onclick=()=>{
+  if(!v.videoWidth)return;
+  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
+  const g=c.getContext('2d');
+  if(facing==='user'){g.translate(c.width,0);g.scale(-1,1)}
+  g.drawImage(v,0,0);
+  const f=$('flash');f.style.opacity=.8;setTimeout(()=>f.style.opacity=0,120);
+  c.toBlob(b=>{
+    lastBlob=b;$('pimg').src=URL.createObjectURL(b);$('prev').hidden=false;
+  },'image/jpeg',.92);
+};
+$('close').onclick=()=>{$('prev').hidden=true};
+$('save').onclick=async()=>{
+  if(!lastBlob)return;
+  const name='encuadre-'+new Date().toLocaleString('sv').replace(/[ :]/g,'-')+'.jpg';
+  const file=new File([lastBlob],name,{type:'image/jpeg'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}
+  }catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(lastBlob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+};
+
+addEventListener('visibilitychange',()=>{
+  if(document.hidden){running=false}
+  else if(!$('cam').hidden){running=true;requestAnimationFrame(loop)}
+});
+</script>
+</body>
+</html>
